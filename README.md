@@ -18,7 +18,7 @@ A modern, modular HTML optimizer for Metalsmith that reduces file sizes by remov
 - **Comprehensive Options**: Fine-grained control over optimizations
 - **Tag Exclusion**: Exclude specific tags from optimization
 - **Validation**: Robust input validation with helpful error messages
-- **ESM-only**, requires Node >= 22. CommonJS consumers can load it on Node 22 via the built-in ESM interop.
+- **ESM-only**, requires Node >= 22. CommonJS projects on Node 22.12 or newer can still load it; the plugin is the `default` property of the loaded module.
 
 ## Why this plugin?
 
@@ -36,7 +36,7 @@ On a real-world production site, this architecture reduced HTML optimization tim
 npm install metalsmith-optimize-html
 ```
 
-This package is **ESM-only** and requires Node >= 22. CommonJS projects on Node 22 can still load it via Node's built-in ESM interop.
+This package is **ESM-only** and requires Node >= 22. CommonJS projects on Node 22.12 or newer can still load it, because Node can load ES modules from CommonJS there; the plugin is the `default` property of the loaded module.
 
 ## Usage
 
@@ -371,7 +371,7 @@ Metalsmith(import.meta.dirname).use(
 
 Debug messages can be enabled by setting the DEBUG environment variable.
 
-```bash
+```js
 metalsmith.env( 'DEBUG', 'metalsmith-optimize-html' );
 ```
 
