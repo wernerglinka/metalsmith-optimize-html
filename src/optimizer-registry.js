@@ -82,30 +82,11 @@ function getOptimizer(flag) {
  * @returns {Optimizer[]} Array of initialized optimizers
  */
 function loadOptimizers(options) {
-  const loadedOptimizers = [];
-  try {
-    // Always load core whitespace optimizer
-    const whitespaceOptimizer = getOptimizer('whitespace');
-    if (whitespaceOptimizer) {
-      loadedOptimizers.push(whitespaceOptimizer);
-    }
+  // The core whitespace optimizer always runs first. Optional optimizers
+  // follow in registry order, and only those explicitly enabled with `true`.
+  const flagsToLoad = Object.keys(OPTIMIZERS).filter((flag) => flag !== 'whitespace' && options[flag] === true);
 
-    // Load optional optimizers based on options
-    // Only load optimizers that are explicitly enabled (truthy), not undefined
-    const flagsToLoad = Object.keys(OPTIMIZERS).filter((flag) => flag !== 'whitespace' && options[flag] === true); // Skip core optimizer and only load explicitly enabled flags
-
-    // Load optimizers and filter out nulls
-    flagsToLoad.forEach((flag) => {
-      const optimizer = getOptimizer(flag);
-      if (optimizer) {
-        loadedOptimizers.push(optimizer);
-      }
-    });
-  } catch (error) {
-    console.error('Error loading optimizers:', error);
-  }
-
-  return loadedOptimizers;
+  return [getOptimizer('whitespace'), ...flagsToLoad.map((flag) => getOptimizer(flag))].filter(Boolean);
 }
 
 /**

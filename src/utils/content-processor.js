@@ -37,7 +37,8 @@ export function processContent(content, optimizers, options) {
   // If we have tags to exclude from processing
   if (options.excludeTags?.length > 0) {
     const preserved = [];
-    const excludePattern = new RegExp(`<(${options.excludeTags.join('|')})[^>]*>[\\s\\S]*?</\\1>`, 'gi');
+    const tagNames = options.excludeTags.map((tag) => tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const excludePattern = new RegExp(`<(${tagNames.join('|')})[^>]*>[\\s\\S]*?</\\1>`, 'gi');
 
     // Preserve excluded tags
     content = content.replace(excludePattern, (match) => {
@@ -49,8 +50,11 @@ export function processContent(content, optimizers, options) {
     result = optimizers.reduce((text, optimizer) => optimizer.optimize(text, options), content);
 
     // Restore excluded content
+    // The replacement is a function on purpose: a replacement string would
+    // have its `$` sequences ($$, $&, $') interpreted, corrupting any excluded
+    // content that contains a dollar sign.
     result = preserved.reduce(
-      (text, preservedContent, i) => text.replace(`___EXCLUDE_${i}___`, preservedContent),
+      (text, preservedContent, i) => text.replace(`___EXCLUDE_${i}___`, () => preservedContent),
       result
     );
   } else {

@@ -129,15 +129,21 @@ export default function optimizeHTML(userOptions = {}) {
     throw new Error(validator.formatValidationErrors(validation.errors));
   }
 
-  // Merge options with defaults
-  const options = {
-    ...BASE_OPTIONS,
-    ...(userOptions.aggressive ? DEFAULT_AGGRESSIVE_OPTIONS : {}),
-    ...userOptions
+  /**
+   * Resolve the options for one build. Precedence, lowest to highest:
+   * built-in defaults, the `aggressive` preset, site-wide
+   * `metadata().htmlOptimization`, options passed to the plugin.
+   * @param {Object} siteOptions - Options found in Metalsmith metadata
+   * @returns {Options} Resolved options
+   */
+  const resolveOptions = (siteOptions) => {
+    const explicit = { ...siteOptions, ...userOptions };
+    return {
+      ...BASE_OPTIONS,
+      ...(explicit.aggressive ? DEFAULT_AGGRESSIVE_OPTIONS : {}),
+      ...explicit
+    };
   };
-
-  // Cache optimizers for reuse across multiple files
-  let optimizers;
 
   /**
    * The plugin function - Two-phase processing:
@@ -149,24 +155,25 @@ export default function optimizeHTML(userOptions = {}) {
    */
   const plugin = function (files, metalsmith, done) {
     try {
-      // Load optimizers on first run - now synchronous
-      if (!optimizers) {
-        optimizers = optimizerRegistry.loadOptimizers(options);
+      const debug = metalsmith.debug('metalsmith-optimize-html');
+
+      // Site-wide options come from metadata and are validated like the
+      // plugin's own, since they select optimizers the same way.
+      const siteOptions = metalsmith.metadata().htmlOptimization || {};
+      const siteValidation = validator.validateOptions(siteOptions);
+      if (!siteValidation.valid) {
+        throw new Error(`metadata.htmlOptimization: ${validator.formatValidationErrors(siteValidation.errors)}`);
       }
 
-      const debug = metalsmith.debug('metalsmith-optimize-html');
+      const options = resolveOptions(siteOptions);
+      const mergedOptions = options;
       debug('running with options: %O', options);
 
-      const activeOptimizers = plugin._testOptimizers || optimizers;
+      const activeOptimizers = plugin._testOptimizers || optimizerRegistry.loadOptimizers(options);
 
       // Phase 1: Filter files before expensive transformations
       const matchingFiles = getMatchingFiles(files, options.pattern, metalsmith);
       debug('matched %d files for processing', matchingFiles.length);
-
-      // Access site-wide metadata for potential configuration
-      const metadata = metalsmith.metadata();
-      const siteOptions = metadata.htmlOptimization || {};
-      const mergedOptions = { ...options, ...siteOptions };
 
       // Phase 2: Process each matching file
       for (const filename of matchingFiles) {

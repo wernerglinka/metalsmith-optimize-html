@@ -20,7 +20,7 @@ export const dataAttributesOptimizer = {
         return tag;
       }
 
-      return tag.replace(/\s(data-[^\s=]+)=(["'])([\s\S]*?)\2/g, (_match, name, _quote, value) => {
+      return tag.replace(/\s(data-[^\s=]+)=(["'])([\s\S]*?)\2/g, (_match, name, quote, value) => {
         // Remove empty data attributes
         if (!value.trim()) {
           return '';
@@ -31,8 +31,10 @@ export const dataAttributesOptimizer = {
         if (trimmedValue.startsWith('{') || trimmedValue.startsWith('[')) {
           try {
             const jsonValue = JSON.parse(trimmedValue);
-            // Use single quotes for JSON to avoid escaping
-            return ` ${name}='${JSON.stringify(jsonValue)}'`;
+            // Use single quotes for JSON to avoid escaping the double quotes.
+            // An apostrophe inside the JSON would end the attribute early, so
+            // it is written as a character reference.
+            return ` ${name}='${JSON.stringify(jsonValue).replace(/'/g, '&#39;')}'`;
           } catch {
             // Not valid JSON, handle as regular string
           }
@@ -51,8 +53,9 @@ export const dataAttributesOptimizer = {
           return ` ${name}="false"`;
         }
 
-        // Regular strings - normalize spaces
-        return ` ${name}="${trimmedValue.replace(/\s+/g, ' ')}"`;
+        // Regular strings - normalize spaces. The original quote character is
+        // kept because the value may contain the other one.
+        return ` ${name}=${quote}${trimmedValue.replace(/\s+/g, ' ')}${quote}`;
       });
     });
   }

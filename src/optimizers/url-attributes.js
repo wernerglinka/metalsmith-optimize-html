@@ -33,7 +33,9 @@ export const urlAttributesOptimizer = {
       }
 
       // Clean URL attributes
-      return tag.replace(/\s([^\s=]+)=["']([^"']*)["']/g, (match, name, value) => {
+      // The closing quote must be the one that opened the value, so that a
+      // value containing the other kind of quote is read whole.
+      return tag.replace(/\s([^\s=]+)=(["'])([\s\S]*?)\2/g, (match, name, quote, value) => {
         if (!urlAttributes.has(name)) {
           return match;
         }
@@ -45,16 +47,27 @@ export const urlAttributesOptimizer = {
 
         // For xlink:href with #, preserve the value
         if (name === 'xlink:href' && value.startsWith('#')) {
-          return ` ${name}="${value.trim()}"`;
+          return ` ${name}=${quote}${value.trim()}${quote}`;
+        }
+
+        const trimmed = value.trim();
+
+        // A data: URI is content, not an address. Inline SVG in particular
+        // contains spaces that belong to it.
+        if (/^data:/i.test(trimmed)) {
+          return ` ${name}=${quote}${trimmed}${quote}`;
+        }
+
+        // srcset is a list in which whitespace separates a URL from its
+        // descriptor, so runs are collapsed instead of removed.
+        if (name === 'srcset') {
+          return ` ${name}=${quote}${trimmed.replace(/\s+/g, ' ')}${quote}`;
         }
 
         // Clean and normalize URL
-        const cleanedValue = value
-          .trim()
-          .replace(/\s+/g, '')
-          .replace(/^https?:/, '');
+        const cleanedValue = trimmed.replace(/\s+/g, '').replace(/^https?:/, '');
 
-        return ` ${name}="${cleanedValue}"`;
+        return ` ${name}=${quote}${cleanedValue}${quote}`;
       });
     });
   }
