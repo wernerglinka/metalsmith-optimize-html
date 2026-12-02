@@ -57,8 +57,23 @@ single most important architectural choice in the plugin.
   everything on, but a user can still switch one thing off because their
   explicit value is merged last.
 - **Site metadata can configure it.** `metalsmith.metadata().htmlOptimization`
-  is merged under per-invocation options so global defaults are possible while
-  local options still override.
+  is read on every build and merged under the plugin's own options, so global
+  defaults are possible while local options still override. The order, lowest
+  to highest, is: built-in defaults, the `aggressive` preset, metadata, plugin
+  options. Because metadata can enable optimizers, the active set is resolved
+  per build and not cached on the plugin instance, and metadata is validated
+  like plugin options. Until December 2026 the merge ran the other way round
+  and metadata could only switch optimizers off.
+- **Placeholders are restored with a function, never a replacement string.**
+  `String.prototype.replace` interprets `$$`, `$&` and `$'` in a replacement
+  string, which corrupted excluded content containing a dollar sign.
+- **Attribute patterns close on the quote that opened the value.** A pattern
+  of the form `["'][^"']*["']` cuts a value at the first quote of either
+  kind and then rewrites it with the wrong delimiter. The URL and data
+  optimizers use a backreference and write the original quote back.
+  `optimizer-factory.js` still has the older pattern in
+  `createAttributeOptimizer`; its callers only remove or shorten whole
+  attributes, but it should not be copied.
 - **Fail soft per file, loud per build.** A single file that can't be decoded,
   optimized, or re-buffered is skipped with a debug note (one bad file
   shouldn't sink the build), but an invalid *configuration* throws immediately.

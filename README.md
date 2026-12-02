@@ -128,7 +128,7 @@ Metalsmith(import.meta.dirname)
 
 ### With Site-wide Configuration
 
-Use Metalsmith metadata for global settings:
+Use Metalsmith metadata for global settings. The plugin reads `metadata().htmlOptimization` on every build and accepts the same options there, including `aggressive`. Options passed to the plugin take precedence over the metadata, and the metadata takes precedence over the `aggressive` preset and the defaults. Invalid values in the metadata fail the build.
 
 ```javascript
 Metalsmith(import.meta.dirname)
@@ -140,7 +140,8 @@ Metalsmith(import.meta.dirname)
   })
   .use(
     optimizeHTML({
-      // Local options will override metadata settings
+      // Plugin options override metadata settings
+      removeTagSpaces: false,
       simplifyDoctype: true
     })
   )
@@ -187,25 +188,26 @@ Metalsmith(import.meta.dirname)
 
 **Output HTML (with aggressive optimization):**
 
+<!-- prettier-ignore -->
 ```html
-<!DOCTYPE html>
-<html>
-  <head>
-    <title>My Website</title>
-    <script src="app.js"></script>
-  </head>
-  <body>
-    <div class="container" id="main">
-      <p>Hello world!</p>
-      <input type="checkbox" checked />
-    </div>
-  </body>
-</html>
+<!DOCTYPE html><html><head><title>My Website</title><script src=app.js></script></head><body><div class=container id=main><p>Hello world!</p><input type=checkbox checked /></div></body></html>
 ```
+
+The output is a single line: whitespace between tags is removed, the comment and the default `type` are gone, and quotes are dropped where the value allows it.
 
 ## Options
 
 The plugin validates all options for correct types and will throw detailed error messages if invalid options are provided. This helps catch configuration mistakes early.
+
+### File selection
+
+**pattern**: string (default: `'**/*.html'`)
+
+- Glob pattern for the files to process. Files that do not match are left alone.
+
+**excludeTags**: string[] (default: `[]`)
+
+- Tag names whose elements are passed through untouched, including their attributes and everything inside them. Names are matched literally and case-insensitively. An excluded element must have a closing tag, and nesting an element inside another of the same name is not supported.
 
 ### Core Optimization (Always On)
 
@@ -232,11 +234,11 @@ The plugin validates all options for correct types and will throw detailed error
 - Removes extra spaces inside HTML tags
 - Normalizes spaces between attributes
 
+<!-- prettier-ignore -->
 ```html
+<div   class="example"    id="test"  >
+<!-- becomes -->
 <div class="example" id="test">
-  <!-- becomes -->
-  <div class="example" id="test"></div>
-</div>
 ```
 
 **removeDefaultAttributes**: boolean (default: false)
@@ -259,48 +261,51 @@ The plugin validates all options for correct types and will throw detailed error
 
 - Normalizes boolean attributes to their shorter form
 
+<!-- prettier-ignore -->
 ```html
-<input type="checkbox" checked="checked" disabled="disabled" />
+<input type="checkbox" checked="checked" disabled="disabled">
 <select multiple="multiple">
-  <!-- becomes -->
-  <input type="checkbox" checked disabled />
-  <select multiple></select>
-</select>
+<!-- becomes -->
+<input type="checkbox" checked disabled>
+<select multiple>
 ```
 
 **cleanUrlAttributes**: boolean (default: false)
 
-- Cleans and normalizes URLs in href, src, action, srcset, and data attributes
-- Removes unnecessary whitespace in URLs
+- Cleans URLs in `href`, `src`, `action`, `srcset`, `data`, `xmlns` and `xlink:href`, and in the `content` of `og:url` and `twitter:url` meta tags
+- Removes whitespace from the URL and also strips a leading `http:` or `https:`, so the result is protocol-relative even when `removeProtocols` is off
+- In `srcset`, runs of whitespace are collapsed to one space, because the space separates a URL from its descriptor
+- `data:` URIs are only trimmed; their content is left alone
 
+<!-- prettier-ignore -->
 ```html
 <a href="  https://example.com/page   ">
-  <!-- becomes -->
-  <a href="https://example.com/page"></a
-></a>
+<!-- becomes -->
+<a href="//example.com/page">
 ```
 
 **cleanDataAttributes**: boolean (default: false)
 
 - Normalizes whitespace in data-\* attribute values
-- Maintains valid JSON in data attributes
+- Re-serializes valid JSON in data attributes in its compact form
+- Removes data attributes whose value is empty
 
+<!-- prettier-ignore -->
 ```html
 <div data-config='{ "key" :  "value" }'>
-  <!-- becomes -->
-  <div data-config='{"key":"value"}'></div>
-</div>
+<!-- becomes -->
+<div data-config='{"key":"value"}'>
 ```
 
 **removeEmptyAttributes**: boolean (default: false)
 
 - Removes attributes with empty values
 
+<!-- prettier-ignore -->
 ```html
 <div id="" class="   " data-value="">
-  <!-- becomes -->
-  <div></div>
-</div>
+<!-- becomes -->
+<div>
 ```
 
 **removeProtocols**: boolean (default: false)
@@ -308,12 +313,15 @@ The plugin validates all options for correct types and will throw detailed error
 - Converts URLs to protocol-relative URLs
 - Preserves protocols in links with `rel="external"`
 
+- Applies to `href`, `src`, `action` and the `content` of every meta tag, so canonical links and Open Graph URLs such as `og:url` and `og:image` become protocol-relative as well. Some consumers of those tags expect absolute URLs; leave this option off, or exclude the tags, if that matters for your site
+
+<!-- prettier-ignore -->
 ```html
 <a href="https://example.com">
-  <a href="http://example.com" rel="external">
-    <!-- becomes -->
-    <a href="//example.com"> <a href="http://example.com" rel="external"></a></a></a
-></a>
+<a href="http://example.com" rel="external">
+<!-- becomes -->
+<a href="//example.com">
+<a href="http://example.com" rel="external">
 ```
 
 **simplifyDoctype**: boolean (default: false)
@@ -331,32 +339,32 @@ The plugin validates all options for correct types and will throw detailed error
 - Only removes quotes if value contains no special characters
 - Preserves quotes for values with spaces, brackets, etc.
 
+<!-- prettier-ignore -->
 ```html
-<div class="example" id="test" data-value='{"key":"value"}'>
-  <!-- becomes -->
-  <div class="example" id="test" data-value='{"key":"value"}'></div>
-</div>
+<div class="example" id="test" title="two words" data-value='{"key":"value"}'>
+<!-- becomes -->
+<div class=example id=test title="two words" data-value='{"key":"value"}'>
 ```
 
 **aggressive**: boolean (default: false)
 
-- Enables all optimizations with a single option:
+- Enables these optimizations with a single option:
   - removeComments
   - removeTagSpaces
   - removeDefaultAttributes
   - normalizeBooleanAttributes
   - cleanUrlAttributes
   - cleanDataAttributes
-  - removeEmptyAttributes
   - removeProtocols
   - simplifyDoctype
   - safeRemoveAttributeQuotes
+- `removeEmptyAttributes` is not part of the preset; enable it separately if you want it
 
 ```javascript
 Metalsmith(import.meta.dirname).use(optimizeHTML({ aggressive: true }));
 ```
 
-All individual option settings are ignored when aggressive is true, except when explicitly overridden:
+An explicit setting still wins over the preset:
 
 ```javascript
 Metalsmith(import.meta.dirname).use(
@@ -396,8 +404,15 @@ metalsmith.env( 'DEBUG', 'metalsmith-optimize-html' );
 
 ### Data Attributes
 
-- JSON values in data attributes must be valid JSON
-- Invalid JSON structures are left unchanged
+- A value that looks like JSON but does not parse is treated as a plain string: its whitespace is collapsed and it keeps its original quote character
+
+### Regex-based processing
+
+- The optimizers work on the HTML text with patterns, not on a parsed document. A `>` inside an attribute value ends the tag as far as they are concerned, and such a tag may be optimized incorrectly. Put markup like that inside a tag listed in `excludeTags`.
+
+### Files that cannot be optimized
+
+- If an optimizer throws on a file, that file is written out unchanged and the build continues. The skip is reported only in the debug output.
 
 ## Test Coverage
 
@@ -432,5 +447,5 @@ All AI-assisted code has been reviewed and tested to ensure it meets project sta
 [license-badge]: https://img.shields.io/github/license/wernerglinka/metalsmith-optimize-html
 [license-url]: LICENSE
 [coverage-badge]: https://img.shields.io/badge/test%20coverage-98%25-brightgreen
-[coverage-url]: https://github.com/wernerglinka/metalsmith-optimize-html/blob/master/README.md
+[coverage-url]: https://github.com/wernerglinka/metalsmith-optimize-html/blob/main/README.md#test-coverage
 [modules-badge]: https://img.shields.io/badge/module-ESM-blue
